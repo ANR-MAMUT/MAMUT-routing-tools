@@ -193,8 +193,8 @@ The `MAMUT-routing-lib` submodule is a frequent source of confusion: a conflict 
 ## Quick examples
 
 ```bash
-# Fetch Tokyo's urban area into ./osmdata (the administrative bbox includes
-# distant islands, so explicitly clamp it around the geocoded city point)
+# Fetch Tokyo's urban area into the workspace's osmdata directory. The
+# administrative bbox includes distant islands, so clamp it around the city.
 uv run mamut-tools osm fetch-city Tokyo --country Japan --max-radius-km 15
 
 # Road-cache builds skip POIs and download only road classes used by the engine
@@ -219,6 +219,11 @@ uv run mamut-tools geometry materialize-plan plan.json --repo-root path/to/MAMUT
 ```
 
 ### OSM download profiles
+
+`osm fetch-city` saves extracts under `osmdata/` in the resolved workspace, where
+`generate single` and `generate preview` look for them. Set `MAMUT_TOOLS_WORKSPACE`
+or pass `--output-dir` to choose the workspace. Use `--osm-dir` to target an
+extract directory directly.
 
 - `generation` (default) downloads only the 16 road classes understood by the road engine, skeleton coordinates for their referenced nodes, and selected POI nodes. Roads and POIs use separate Overpass queries, so a POI failure cannot invalidate complete road data.
 - `road_cache` downloads the filtered road network without POIs. This is the profile used by the MAMUT-routing site build.

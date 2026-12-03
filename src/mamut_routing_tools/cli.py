@@ -64,16 +64,22 @@ app.add_typer(bks_campaign_app, name="bks-campaign")
 
 
 def _resolve_city_osm(city: str, osm_path: Path | None, workspace: Path) -> Path:
-    """The city's extract: an explicit path, else <workspace>/osmdata/<City>.osm."""
+    """Use the explicit OSM path or look up the fetched filename in the workspace."""
+    from mamut_routing_tools.osm.fetch import FetchError, sanitize_city_filename
     from mamut_routing_tools.workspace import osmdata_dir
 
     if osm_path is not None:
         return osm_path
-    candidate = osmdata_dir(workspace, create=False) / f"{city}.osm"
+    try:
+        filename = f"{sanitize_city_filename(city)}.osm"
+    except FetchError as exc:
+        raise typer.BadParameter(str(exc), param_hint="CITY") from exc
+    candidate = osmdata_dir(workspace, create=False) / filename
     if candidate.is_file():
         return candidate
     raise typer.BadParameter(
-        f"No OSM extract for '{city}' at {candidate}. Fetch it first: mamut-tools osm fetch-city '{city}' --osm-dir {candidate.parent}"
+        f"No OSM extract for '{city}' at {candidate}. "
+        "Fetch it first with 'mamut-tools osm fetch-city' in the same workspace."
     )
 
 
@@ -511,16 +517,22 @@ def generate_derive_td_cmd(
 def osm_fetch_city_cmd(
     city: Annotated[str, typer.Argument(help="City or locality name to geocode and download.")],
     country: Annotated[str, typer.Option("--country", help="Optional country to disambiguate the geocode.")] = "",
-    osm_dir: Annotated[Path, typer.Option("--osm-dir", help="Directory for the downloaded <city>.osm extract.")] = Path("osmdata"),
+    osm_dir: Annotated[Optional[Path], typer.Option("--osm-dir", help="Directory for the downloaded extract (default: the workspace osmdata/).")] = None,
     padding_km: Annotated[float, typer.Option("--padding-km", help="Extra bbox padding in km.")] = 0.0,
     max_radius_km: Annotated[float, typer.Option("--max-radius-km", help="Clamp the administrative bbox to a square of this radius around the place's geocode point (0 = no clamp).")] = 0.0,
     profile: Annotated[str, typer.Option("--profile", help="Data profile: generation, road_cache, or full.")] = "generation",
     poi_category: Annotated[Optional[list[str]], typer.Option("--poi-category", help="POI amenity category to include (repeatable; generation profile only).")] = None,
     tile_cache_dir: Annotated[Optional[Path], typer.Option("--tile-cache-dir", help="Persistent validated Overpass tile cache (default: <osm-dir>/.mamut-osm-tile-cache).")] = None,
     tile_cache: Annotated[bool, typer.Option("--tile-cache/--no-tile-cache", help="Reuse successful tiles across interrupted or repeated downloads.")] = True,
+    output_dir: Annotated[Optional[Path], typer.Option("--output-dir", help="Workspace directory, when --osm-dir is not given.")] = None,
 ) -> None:
     """Download a filtered, road-graph-compatible OSM extract for a city."""
     from mamut_routing_tools.osm import fetch_and_store_city_osm
+    from mamut_routing_tools.workspace import osmdata_dir, resolve_workspace
+
+    if osm_dir is None:
+        workspace = resolve_workspace(output_dir, create=False)
+        osm_dir = osmdata_dir(workspace, create=False)
 
     def report_progress(event: dict) -> None:
         cached = event.get("cache_hits", 0)
