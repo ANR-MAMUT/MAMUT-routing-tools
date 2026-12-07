@@ -164,6 +164,7 @@ html, body {
 }
 .animate-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--acc) 14%, transparent); }
 .animate-btn:disabled { opacity: 0.6; cursor: progress; }
+.sheet-and-playback { display: contents; }
 .trips-bar-host {
   position: fixed;
   left: calc(var(--wb-panel-inset) + var(--wb-left-panel-width) + var(--wb-panel-gap));
@@ -178,6 +179,7 @@ html, body {
 .trips-bar,
 .trips-bar-host > .trips-note {
   pointer-events: auto;
+  min-width: 0;
   max-width: 760px;
   width: 100%;
   padding: 8px 12px;
@@ -187,7 +189,7 @@ html, body {
   box-shadow: 0 0 0 1px var(--div);
   backdrop-filter: blur(8px);
 }
-.trips-controls { display: flex; align-items: center; gap: 10px; }
+.trips-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .trips-controls button {
   font: inherit;
   font-size: 12px;
@@ -250,6 +252,11 @@ html, body {
   transition-delay: 0s;
 }
 
+.trips-speed[data-dismissed="true"] .trips-speed-pop {
+  opacity: 0;
+  visibility: hidden;
+}
+
 /* A vertical range: the fastest rate at the top. */
 .trips-speed-slider {
   writing-mode: vertical-lr;
@@ -269,7 +276,7 @@ html, body {
 /* Only the scrubber stretches; the other controls keep their natural width. */
 .trips-controls > :not(.trips-scrub) { flex: none; }
 .trips-caption, .trips-served, .trips-note { color: var(--mut); font-size: 11px; }
-.trips-scrub { flex: 1 1 auto; min-width: 80px; accent-color: var(--acc); }
+.trips-scrub { flex: 1 1 80px; min-width: 80px; accent-color: var(--acc); }
 .trips-clock { font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 600; }
 .trips-served { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .trips-close { padding: 1px 8px !important; }
@@ -1541,17 +1548,29 @@ body:has(#map-animate:not([hidden])) .maplibregl-ctrl-bottom-right .maplibregl-c
   .maplibregl-ctrl-bottom-left .maplibregl-ctrl { margin-left: calc(300px + var(--wb-panel-inset) + var(--wb-panel-gap)); }
   .maplibregl-ctrl-top-right .maplibregl-ctrl { margin-right: 10px; }
 
-  .panel-right {
-    top: auto;
+  /* Leave the bottom strip free for MapLibre attribution and stack playback beneath the sheet. */
+  .sheet-and-playback {
+    position: fixed;
     left: 12px;
     right: 12px;
-    bottom: 12px;
+    bottom: 42px;
+    max-height: calc(100% - 54px);
+    z-index: 900;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .sheet-and-playback > .trips-bar-host { position: static; z-index: 901; }
+  .sheet-and-playback > .panel-right { position: static; pointer-events: auto; }
+  .panel-right,
+  [data-right-collapsed="true"] .panel-right {
     width: auto;
     max-height: 52vh;
   }
   .panel-right.sheet-collapsed { max-height: 46px; overflow: hidden; }
   .run-card .animate-btn:not([hidden]) { display: inline-block; }
-  .sheet-toggle { display: inline-flex; }
+  .panel-right .sheet-toggle { display: inline-flex; }
   .map-actions { display: none; }
   .maplibregl-ctrl-bottom-right .maplibregl-ctrl,
   body:has(#map-animate:not([hidden])) .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin-right: 10px; }
