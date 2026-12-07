@@ -250,6 +250,11 @@ html, body {
   transition-delay: 0s;
 }
 
+.trips-speed[data-dismissed="true"] .trips-speed-pop {
+  opacity: 0;
+  visibility: hidden;
+}
+
 /* A vertical range: the fastest rate at the top. */
 .trips-speed-slider {
   writing-mode: vertical-lr;
