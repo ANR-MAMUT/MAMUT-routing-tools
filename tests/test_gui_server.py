@@ -141,6 +141,10 @@ def test_gui_shell_exposes_restored_generation_and_instance_only_controls(client
     # The right panel must reflow on narrow screens instead of disappearing.
     assert ".panel-right { display: none; }" not in html
     assert 'id="sheet-toggle"' in html
+    assert '<div class="sheet-and-playback">\n<aside class="panel panel-right">' in html
+    assert '</aside>\n<div id="tripsBar" class="trips-bar-host" hidden></div>\n</div>' in html
+    assert ".sheet-and-playback > .trips-bar-host { position: static;" in html
+    assert ".panel-right .sheet-toggle { display: inline-flex; }" in html
     # The published workbench appearance controls are available locally too.
     for control in (
         "route-appearance",
