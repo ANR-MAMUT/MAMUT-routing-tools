@@ -271,6 +271,8 @@ function saveBlob(blob, filename) {
 const state = {
   instances: [],
   selected: null,
+  instanceSelection: 0,
+  solutionSelection: 0,
   solvers: [],
   hiddenRoutes: new Set(),
   focusedRoute: null,
@@ -1590,6 +1592,7 @@ el("routes-none").addEventListener("click", () => {
 });
 
 function selectInstance(index, preferredRunId = null) {
+  state.instanceSelection++;
   return activateInstance(state.instances[index], preferredRunId);
 }
 
@@ -1628,11 +1631,7 @@ async function loadInstanceMapData(instance = state.selected) {
   return state.selected === instance ? instance.mapData : null;
 }
 
-async function displayInstanceOnly(fit = true) {
-  const instance = state.selected;
-  if (!instance) return;
-  await loadInstanceMapData(instance);
-  if (state.selected !== instance) return;
+function displayInstanceOnly(instance, fit) {
   state.selectedRunId = null;
   instance.solved = null;
   instance.rendered = null;
@@ -1655,6 +1654,7 @@ const placeName = (slug) => String(slug || "").split("_").filter(Boolean)
   .map((word) => word[0].toUpperCase() + word.slice(1)).join(" ");
 
 function setInstanceSource(source) {
+  if (source !== state.instanceSource) state.instanceSelection++;
   state.instanceSource = source;
   const benchmarks = source === "benchmarks";
   el("workspaceSource").hidden = benchmarks;
@@ -1765,9 +1765,17 @@ function renderBenchmarkList() {
 
 /* The panel's instance object for a benchmark entry, kept so its map data is fetched once. */
 async function selectBenchmark(instanceId, preferredRunId = null) {
+  const request = ++state.instanceSelection;
   let instance = state.benchmarkObjects.get(instanceId);
   if (!instance) {
-    const data = await api(`/api/workbench/benchmarks/${encodeURIComponent(instanceId)}`);
+    let data;
+    try {
+      data = await api(`/api/workbench/benchmarks/${encodeURIComponent(instanceId)}`);
+    } catch (error) {
+      if (request !== state.instanceSelection) return;
+      throw error;
+    }
+    if (request !== state.instanceSelection) return;
     const entry = data.instance;
     instance = {
       instance_id: entry.instance_id,
@@ -2063,25 +2071,33 @@ function refreshSolutionControls() {
 async function displaySolutionRun(runId, fit = true) {
   const instance = state.selected;
   if (!instance) return;
-  if (!runId) {
-    await displayInstanceOnly(fit);
-    return;
+  const request = ++state.solutionSelection;
+  const current = () => state.selected === instance && request === state.solutionSelection;
+  let run, metric, rendered;
+  try {
+    await loadInstanceMapData(instance);
+    if (!current()) return;
+    if (!runId) {
+      displayInstanceOnly(instance, fit);
+      return;
+    }
+    run = allSolutionRecords().find((value) => value.run_id === runId);
+    if (!run) return;
+    metric = run.metadata?.metric || el("solve-metric").value || "fastest";
+    rendered = await api(`/api/instances/${encodeURIComponent(instance.instance_id)}/solutions/${encodeURIComponent(runId)}/render?metric=${encodeURIComponent(metric)}`, {});
+  } catch (error) {
+    if (!current()) return;
+    throw error;
   }
-  const run = allSolutionRecords().find((value) => value.run_id === runId);
-  if (!run) return;
-  await loadInstanceMapData(instance);
-  if (state.selected !== instance) return;
+  if (!current()) return;
+  // Publish the selected run and its geometry together, once both are ready.
   state.selectedRunId = runId;
   instance.solved = run;
-  const metric = run.metadata?.metric || el("solve-metric").value || "fastest";
   if (el("solve-metric").value !== metric) {
     el("solve-metric").value = metric;
-    // Setting a select's value fires no change event: do what its listeners would.
     syncVrpExportControls();
     loadSolvers().catch(() => {});
   }
-  const rendered = await api(`/api/instances/${encodeURIComponent(instance.instance_id)}/solutions/${encodeURIComponent(runId)}/render?metric=${encodeURIComponent(metric)}`, {});
-  if (state.selected !== instance) return;
   instance.rendered = rendered;
   state.lastRendered = rendered;
   state.previewGeojson = null;
@@ -2096,26 +2112,30 @@ async function displaySolutionRun(runId, fit = true) {
 async function loadSolutionRuns(preferredRunId = null) {
   const instance = state.selected;
   if (!instance) return;
-  const [data] = await Promise.all([
-    api(`/api/instances/${encodeURIComponent(instance.instance_id)}/solutions`),
-    loadInstanceMapData(instance),
-  ]);
-  if (state.selected !== instance) return;
+  const request = ++state.solutionSelection;
+  const current = () => state.selected === instance && request === state.solutionSelection;
+  let data;
+  try {
+    [data] = await Promise.all([
+      api(`/api/instances/${encodeURIComponent(instance.instance_id)}/solutions`),
+      loadInstanceMapData(instance),
+    ]);
+  } catch (error) {
+    if (!current()) return;
+    throw error;
+  }
+  if (!current()) return;
   state.solutionRuns = data.runs || [];
   state.solutionReferences = data.references || [];
   instance.solution_count = state.solutionRuns.filter((run) => !run.stale).length;
-  // The benchmark list was fetched once: its row learns of the new count here.
+  // The benchmark list was fetched once. Its row learns of the new count here.
   const listed = state.benchmarks.instances.find((entry) => entry.instance_id === instance.instance_id);
   if (listed) listed.solution_count = instance.solution_count;
-  state.selectedRunId = preferredRunId;
   renderInstanceList();
   renderBenchmarkList();
   refreshSolutionControls();
-  if (state.selectedRunId) {
-    await displaySolutionRun(state.selectedRunId, true);
-  } else {
-    await displayInstanceOnly(true);
-  }
+  const runId = allSolutionRecords().some((run) => run.run_id === preferredRunId) ? preferredRunId : null;
+  await displaySolutionRun(runId, true);
 }
 
 /* ── Run list, run switcher and comparison ── */
