@@ -1557,8 +1557,8 @@ def test_displaying_a_run_refreshes_the_solver_list_for_its_metric(client: TestC
     """Setting the Metric select from a displayed run fires no change event: the solver support
     (FILO2 and AILS-II on road metrics) would stay that of the previous metric."""
     source = client.get("/static/workbench.js").text
-    start = source.index('const metric = run.metadata?.metric || el("solve-metric").value || "fastest";')
-    block = source[start : source.index("const rendered = await api(", start)]
+    start = source.index("async function displaySolutionRun(")
+    block = source[start : source.index("async function loadSolutionRuns(", start)]
     assert 'if (el("solve-metric").value !== metric) {' in block
     assert block.index('el("solve-metric").value = metric;') < block.index("loadSolvers()") and "syncVrpExportControls();" in block
 
