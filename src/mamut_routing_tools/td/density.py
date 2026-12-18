@@ -20,6 +20,12 @@ PEAK. Each hourly bin gets the MEAN of the engine's diurnal profile over the bin
 (its knots sit on half hours, so a one-minute trapezoid is exact). The bridge
 day is a working day; the engine's weekend rule does not apply.
 
+COVERAGE. The land-cover table is Corine (Europe). Elsewhere the engine reads
+population only, with no warning: ``land_cover_coverage`` (in each overlay's
+``params``) is the share of the road graph's edge length the engine read
+through its land-cover band, so 1.0 is the full model and 0.0 a city outside
+Corine (population-only, degraded).
+
 INTENSITIES. Only ``moderate`` is calibrated: it is the engine's
 ``max_slowdown``. ``light`` and ``heavy`` scale it by 0.6 and 1.5 so the model
 fits the bridge's three-intensity contract; they are not measured.
@@ -35,7 +41,7 @@ REPRODUCIBILITY. Three things pin the numbers a published overlay carries:
   override: :func:`model_snapshot` must hash to :data:`MODEL_SNAPSHOT_SHA256`,
   so an override is refused rather than silently baked into a benchmark.
 
-Each overlay records all three in its ``params``.
+Each overlay records all three in its ``params``, with ``land_cover_coverage``.
 """
 
 from __future__ import annotations
@@ -270,6 +276,42 @@ def density_peak_by_bin(num_bins: int = 24) -> list[float]:
     return peaks
 
 
+def _edge_midpoints(
+    edges: list[BridgeEdge], vertex_ll: list[tuple[float, float]]
+) -> tuple[np.ndarray, np.ndarray]:
+    lat = np.array([(vertex_ll[e.u][0] + vertex_ll[e.v][0]) / 2.0 for e in edges])
+    lon = np.array([(vertex_ll[e.u][1] + vertex_ll[e.v][1]) / 2.0 for e in edges])
+    return lat, lon
+
+
+def density_land_cover_coverage(
+    edges: list[BridgeEdge],
+    vertex_ll: list[tuple[float, float]],
+    store=None,
+) -> float:
+    """Share of the edges' length the engine reads through its land-cover band.
+
+    ``place_susceptibility`` reads an edge midpoint in the engine's fine res-8
+    table when that cell is a child of a res-7 cell carrying Corine land cover,
+    and in the population-only res-7 table otherwise; this is the length-weighted
+    share of the first case, rounded to 6 decimals. 1.0: the full model
+    everywhere; 0.0: population only (a city outside Corine's European coverage).
+    """
+    engine = _engine()
+    if store is None:
+        store = load_density_store()
+    fine = store.tables.get(engine.FINE_RESOLUTION) if engine.DEFAULT_PARAMS.clc_weight else None
+    if not edges or fine is None:
+        return 0.0
+    lat, lon = _edge_midpoints(edges, vertex_ll)
+    cells = np.asarray(engine.coordinates_to_cells(lat, lon, engine.FINE_RESOLUTION), dtype=np.uint64)
+    _, covered = fine.locate(cells)
+    length = np.array([e.length_m for e in edges], dtype=np.float64)
+    total = float(length.sum())
+    share = float(covered.mean()) if total <= 0.0 else float(length[covered].sum()) / total
+    return round(share, 6)
+
+
 def density_speeds(
     edges: list[BridgeEdge],
     vertex_ll: list[tuple[float, float]],
@@ -289,8 +331,7 @@ def density_speeds(
         store = load_density_store()
     if not edges:
         return []
-    mid_lat = np.array([(vertex_ll[e.u][0] + vertex_ll[e.v][0]) / 2.0 for e in edges])
-    mid_lon = np.array([(vertex_ll[e.u][1] + vertex_ll[e.v][1]) / 2.0 for e in edges])
+    mid_lat, mid_lon = _edge_midpoints(edges, vertex_ll)
     susceptibility = engine.place_susceptibility(store, mid_lat, mid_lon)
     params = engine.DEFAULT_PARAMS
     max_slowdown = params.max_slowdown * DENSITY_INTENSITY_SCALE[intensity]

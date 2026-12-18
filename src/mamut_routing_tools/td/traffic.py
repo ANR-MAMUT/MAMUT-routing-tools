@@ -626,15 +626,19 @@ def build_bridge_speeds(
     seed: int,
     num_trips: int,
     speeds: list[list[float]],
+    extra_params: dict | None = None,
 ) -> BridgeSpeeds:
-    """Wrap one combination's per-edge speed profiles in a :class:`BridgeSpeeds`."""
+    """Wrap one combination's per-edge speed profiles in a :class:`BridgeSpeeds`.
+
+    ``extra_params`` adds graph-dependent provenance to :func:`model_params`
+    (the density model's ``land_cover_coverage``)."""
     return BridgeSpeeds(
         city=city_slug,
         model=model,
         intensity=intensity,
         seed=seed,
         num_trips=num_trips,
-        params=model_params(model, intensity),
+        params={**model_params(model, intensity), **(extra_params or {})},
         speeds=speeds,
     )
 
@@ -706,19 +710,28 @@ def _compute_speeds(
     model: str,
     intensity: str,
     combo_seed: int,
-) -> tuple[list[list[float]], int]:
-    """One combination's per-edge speed profiles and trip count (0 for ``wave``
-    and ``density``)."""
+) -> tuple[list[list[float]], int, dict]:
+    """One combination's per-edge speed profiles, trip count (0 for ``wave``
+    and ``density``) and graph-dependent params (``{}`` except for ``density``)."""
     if model == "wave":
-        return wave_speeds(edges, vertex_ll, center, intensity, combo_seed), 0
+        return wave_speeds(edges, vertex_ll, center, intensity, combo_seed), 0, {}
     if model == "density":
-        from mamut_routing_tools.td.density import DensityTablesError, density_speeds
+        from mamut_routing_tools.td.density import (
+            DensityTablesError,
+            density_land_cover_coverage,
+            density_speeds,
+            load_density_store,
+        )
 
         try:
-            return density_speeds(edges, vertex_ll, intensity), 0
+            store = load_density_store()
+            speeds = density_speeds(edges, vertex_ll, intensity, store)
+            coverage = density_land_cover_coverage(edges, vertex_ll, store)
         except (DensityTablesError, ImportError) as error:
             raise TrafficModelError(f"density traffic model unavailable: {error}") from error
-    return bpr_speeds(graph, edges, osm_path, intensity, combo_seed)
+        return speeds, 0, {"land_cover_coverage": coverage}
+    profiles, num_trips = bpr_speeds(graph, edges, osm_path, intensity, combo_seed)
+    return profiles, num_trips, {}
 
 
 def _validate_combos(
@@ -798,11 +811,11 @@ def build_bridge(
     for model in models:
         for intensity in intensities:
             combo_seed = bridge_seed(seed, model, intensity)
-            profiles, num_trips = _compute_speeds(
+            profiles, num_trips, extra = _compute_speeds(
                 graph, edges, vertex_ll, center, osm_path, model, intensity, combo_seed
             )
             speeds[(model, intensity)] = build_bridge_speeds(
-                city_slug, model, intensity, combo_seed, num_trips, profiles
+                city_slug, model, intensity, combo_seed, num_trips, profiles, extra
             )
     nodes: dict[str, BridgeNodes] = {}
     for meta in metas:
@@ -905,13 +918,13 @@ def export_bridge(
                 written.append(f"{speeds_path.name} (kept)")
                 continue
             combo_seed = bridge_seed(seed, model, intensity)
-            profiles, num_trips = _compute_speeds(
+            profiles, num_trips, extra = _compute_speeds(
                 graph, edges, vertex_ll, center, osm_path, model, intensity, combo_seed
             )
             _write_json(
                 speeds_path,
                 serialize_bridge_speeds(
-                    build_bridge_speeds(city_slug, model, intensity, combo_seed, num_trips, profiles)
+                    build_bridge_speeds(city_slug, model, intensity, combo_seed, num_trips, profiles, extra)
                 ),
             )
             written.append(speeds_path.name)

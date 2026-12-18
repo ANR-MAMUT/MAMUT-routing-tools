@@ -35,6 +35,7 @@ from mamut_routing_tools.td.density import (  # noqa: E402
     DensityTablesError,
     ReferenceTable,
     check_model_snapshot,
+    density_land_cover_coverage,
     density_peak_by_bin,
     density_speeds,
     load_density_store,
@@ -196,6 +197,20 @@ def test_build_bridge_density_round_trips(synthetic_tables, fixture_osm_path: Pa
     assert record.params["engine"]["version"] == urban_traffic.__version__
     assert record.params["calibration_sha256"] == density.MODEL_SNAPSHOT_SHA256
     assert record.params["tables"]["population"]["sha256"] == DENSITY_TABLES["population"].sha256
+    assert record.params["land_cover_coverage"] == 1.0
+
+
+def test_land_cover_coverage_tells_a_city_outside_corine(synthetic_tables, fixture_osm_path: Path) -> None:
+    # Testville sits inside the synthetic land-cover footprint: the full model.
+    synthetic_tables(density_per_km2=REFERENCE)
+    edges, vertex_ll = _graph_inputs(fixture_osm_path)
+    store = load_density_store()
+    assert density_land_cover_coverage(edges, vertex_ll, store) == 1.0
+    # The same graph moved 20 degrees north has no land cover under it (as a
+    # city outside Corine): population only, and the overlay says so.
+    moved = [(lat + 20.0, lon) for lat, lon in vertex_ll]
+    assert density_land_cover_coverage(edges, moved, store) == 0.0
+    assert density_land_cover_coverage([], vertex_ll, store) == 0.0
 
 
 def test_tables_download_from_their_zenodo_record() -> None:
