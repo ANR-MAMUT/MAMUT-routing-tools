@@ -198,14 +198,40 @@ def test_build_bridge_density_round_trips(synthetic_tables, fixture_osm_path: Pa
     assert record.params["tables"]["population"]["sha256"] == DENSITY_TABLES["population"].sha256
 
 
+def test_tables_download_from_their_zenodo_record() -> None:
+    record = density.DENSITY_TABLES_DOI.rsplit(".", 1)[1]
+    for table in DENSITY_TABLES.values():
+        assert table.url == f"https://zenodo.org/records/{record}/files/{table.filename}?download=1"
+
+
 def test_missing_tables_raise_a_clear_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fixture_osm_path: Path) -> None:
     monkeypatch.setenv(DENSITY_TABLES_ENV, str(tmp_path / "empty"))
+    for key, table in list(DENSITY_TABLES.items()):  # local copies only: no network in tests
+        monkeypatch.setitem(DENSITY_TABLES, key, replace(table, url=None))
     density._load_store.cache_clear()
     with pytest.raises(DensityTablesError, match=DENSITY_TABLES_ENV):
         load_density_store()
     clear_caches()
     with pytest.raises(TrafficModelError, match="density traffic model unavailable"):
         build_bridge(osm_path=fixture_osm_path, city_slug="Testville", models=["density"], intensities=["moderate"])
+
+
+def test_failed_download_raises_a_clear_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # What an unpublished (or unreachable) Zenodo record answers.
+    import contextlib
+
+    import httpx
+
+    @contextlib.contextmanager
+    def not_found(method, url, **kwargs):
+        yield httpx.Response(404, request=httpx.Request(method, url))
+
+    monkeypatch.setenv(DENSITY_TABLES_ENV, str(tmp_path / "empty"))
+    monkeypatch.setattr(httpx, "stream", not_found)
+    with pytest.raises(DensityTablesError, match=DENSITY_TABLES_ENV) as raised:
+        density.resolve_density_table("land_cover")
+    assert density.DENSITY_TABLES_DOI in str(raised.value)
+    assert list((tmp_path / "empty").iterdir()) == []  # no partial file left behind
 
 
 def test_table_with_another_sha256_is_refused(synthetic_tables, monkeypatch: pytest.MonkeyPatch) -> None:

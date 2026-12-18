@@ -30,7 +30,7 @@ REPRODUCIBILITY. Three things pin the numbers a published overlay carries:
   change that moves an output;
 - the reference tables, sha256-pinned in :data:`DENSITY_TABLES`, resolved from
   ``$MAMUT_TRAFFIC_H3_DIR`` or ``<workspace>/reference/traffic-h3/`` (downloaded
-  there on first use once the pinned record carries a URL);
+  there on first use from their Zenodo record, :data:`DENSITY_TABLES_DOI`);
 - the engine's effective calibration, which its environment variables can
   override: :func:`model_snapshot` must hash to :data:`MODEL_SNAPSHOT_SHA256`,
   so an override is refused rather than silently baked into a benchmark.
@@ -65,6 +65,10 @@ MODEL_SNAPSHOT_SHA256 = "384925831de4bdbf40e0cdd21fde51a314332c3ee4ac8839f919942
 
 # --- reference tables -------------------------------------------------------
 DENSITY_TABLES_ENV = "MAMUT_TRAFFIC_H3_DIR"
+# Version DOI of the Zenodo record holding both tables: a published record's
+# files never change, a rebuild is a new version with a new DOI.
+DENSITY_TABLES_DOI = "10.5281/zenodo.24561890"
+_ZENODO_FILES = "https://zenodo.org/records/24561890/files"
 
 
 @dataclass(frozen=True)
@@ -76,7 +80,7 @@ class ReferenceTable:
     size_bytes: int
     attribution: str
     license: str
-    url: str | None = None  # download URL, None until the archive is published
+    url: str | None = None  # download URL; None means local copies only
 
 
 DENSITY_TABLES: dict[str, ReferenceTable] = {
@@ -86,6 +90,7 @@ DENSITY_TABLES: dict[str, ReferenceTable] = {
         size_bytes=64_470_056,
         attribution="Kontur Population 2023-11-01",
         license="CC-BY-4.0",
+        url=f"{_ZENODO_FILES}/population_h3.parquet?download=1",
     ),
     "land_cover": ReferenceTable(
         filename="land_cover_h3.parquet",
@@ -93,6 +98,7 @@ DENSITY_TABLES: dict[str, ReferenceTable] = {
         size_bytes=3_276_524,
         attribution="Copernicus Corine Land Cover 2018 (100 m)",
         license="Copernicus data policy (free, full and open; attribution required)",
+        url=f"{_ZENODO_FILES}/land_cover_h3.parquet?download=1",
     ),
 }
 
@@ -128,11 +134,19 @@ def _download(table: ReferenceTable, target: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f"{target.name}.tmp.{os.getpid()}")
     try:
-        with httpx.stream("GET", table.url, follow_redirects=True, timeout=120.0) as response:
-            response.raise_for_status()
-            with tmp.open("wb") as handle:
-                for chunk in response.iter_bytes(1 << 20):
-                    handle.write(chunk)
+        try:
+            with httpx.stream("GET", table.url, follow_redirects=True, timeout=120.0) as response:
+                response.raise_for_status()
+                with tmp.open("wb") as handle:
+                    for chunk in response.iter_bytes(1 << 20):
+                        handle.write(chunk)
+        except httpx.HTTPError as error:
+            raise DensityTablesError(
+                f"{table.filename} is not in {target.parent} and could not be downloaded from "
+                f"{table.url} ({error}). Set ${DENSITY_TABLES_ENV} to a directory holding "
+                f"{', '.join(t.filename for t in DENSITY_TABLES.values())} (Zenodo record "
+                f"{DENSITY_TABLES_DOI})."
+            ) from error
         actual = _sha256_file(tmp)
         if actual != table.sha256:
             raise DensityTablesError(
@@ -307,7 +321,13 @@ def density_model_params(intensity: str) -> dict:
         "intensity_scale": DENSITY_INTENSITY_SCALE[intensity],
         "max_slowdown": snapshot["max_slowdown"] * DENSITY_INTENSITY_SCALE[intensity],
         "tables": {
-            key: {"file": table.filename, "sha256": table.sha256, "source": table.attribution, "license": table.license}
+            key: {
+                "file": table.filename,
+                "sha256": table.sha256,
+                "doi": DENSITY_TABLES_DOI,
+                "source": table.attribution,
+                "license": table.license,
+            }
             for key, table in DENSITY_TABLES.items()
         },
     }
