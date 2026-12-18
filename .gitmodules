@@ -1,3 +1,6 @@
 [submodule "MAMUT-routing-lib"]
 	path = MAMUT-routing-lib
 	url = git@github.com:ANR-MAMUT/MAMUT-routing-lib.git
+[submodule "urban-traffic"]
+	path = urban-traffic
+	url = https://github.com/Mapotempo/urban-traffic.git

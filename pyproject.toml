@@ -61,6 +61,12 @@ dependencies = [
 kayros = [
     "kayros>=2.0.0.dev0",
 ]
+# The opt-in ``density`` traffic model (mamut_routing_tools.td.density), from
+# the urban-traffic engine shared with Woop. Pinned to one minor: a new
+# minor may move every number (see that package's versioning rule).
+density = [
+    "urban-traffic>=0.1,<0.2",
+]
 
 [project.urls]
 Repository = "https://github.com/ANR-MAMUT/MAMUT-routing-tools"
@@ -72,6 +78,8 @@ mamut-tools = "mamut_routing_tools.cli:app"
 [dependency-groups]
 dev = [
     "pytest>=8.0",
+    # The density-model tests build tiny H3 tables in place of the real ones.
+    "mamut-routing-tools[density]",
 ]
 
 [tool.uv.sources]
@@ -82,6 +90,9 @@ dev = [
 # the code was written for. The published wheel is unaffected: it keeps the PyPI
 # requirement declared in [project.dependencies] above.
 mamut-routing-lib = { path = "MAMUT-routing-lib", editable = true }
+# Same arrangement for the traffic engine: source checkouts build against the
+# commit the submodule pins; the wheel keeps the PyPI requirement above.
+urban-traffic = { path = "urban-traffic", editable = true }
 kayros = { git = "https://github.com/0nyr/kayros.git", rev = "2680fed267efd2a71c047b4191a1590d6d491ed2" }
 
 [build-system]

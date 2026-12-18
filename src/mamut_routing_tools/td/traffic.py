@@ -1,7 +1,7 @@
 """Time-dependent traffic generation on the tool's own road graph.
 
 A Python port of the workbench's stage-3 traffic stage: per-edge hourly speed
-profiles over a 24 h day from two traffic models, exposed as the "TD bridge"
+profiles over a 24 h day from the traffic models below, exposed as the "TD bridge"
 records (:mod:`mamut_routing_tools.td.bridge`) the family builder turns into
 TDVRP/TDVRPTW instances.
 
@@ -17,6 +17,9 @@ Traffic models:
   forward routing) and ``home -> work`` trips use a reverse tree over the
   transposed graph, which matches forward routing except on equal-cost
   shortest-path ties. (Ported separately; see :func:`bpr_speeds`.)
+- ``density`` (opt-in, :data:`TD_OPT_IN_MODELS`): per-edge rush-hour slowdown
+  from H3 population density and land cover, ported from the Woop / Melting
+  Point speed-factor engine; see :mod:`mamut_routing_tools.td.density`.
 
 :func:`build_bridge` assembles the bridge records in memory (the streamlined
 path a per-instance derivation uses); :func:`export_bridge` serializes the same
@@ -99,6 +102,10 @@ TD_WAVE_CENTER_DECAY_M = 3000.0
 TD_WAVE_FLOOR_SHARE = 0.35  # peripheral edges still see this share of the dip
 
 TD_MODELS: tuple[str, ...] = ("bpr", "wave")
+# Models built only when asked for by name: the default set above (and every
+# family and ``--all`` derivation built from it) stays unchanged.
+TD_OPT_IN_MODELS: tuple[str, ...] = ("density",)
+TD_ALL_MODELS: tuple[str, ...] = TD_MODELS + TD_OPT_IN_MODELS
 TD_INTENSITIES: tuple[str, ...] = ("light", "moderate", "heavy")
 
 
@@ -186,8 +193,9 @@ def _center_latlon(vertex_ll: list[tuple[float, float]]) -> tuple[float, float]:
 
 def bridge_seed(base_seed: int, model: str, intensity: str) -> int:
     """Per-combination seed, matching the workbench's seed arithmetic so the
-    recorded ``seed`` field is stable across regenerations."""
-    model_index = TD_MODELS.index(model) + 1
+    recorded ``seed`` field is stable across regenerations. Opt-in models
+    index after the default ones, so the default seeds never move."""
+    model_index = TD_ALL_MODELS.index(model) + 1
     intensity_index = TD_INTENSITIES.index(intensity) + 1
     return base_seed + 101 * model_index + 10007 * intensity_index
 
@@ -556,7 +564,11 @@ def model_params(model: str, intensity: str) -> dict:
                 "lunch_probability": 0.25,
             },
         }
-    raise TrafficModelError(f"unknown traffic model {model!r}; known: {TD_MODELS}")
+    if model == "density":
+        from mamut_routing_tools.td.density import density_model_params
+
+        return {**density_model_params(intensity), "min_speed_factor": TD_MIN_SPEED_FACTOR}
+    raise TrafficModelError(f"unknown traffic model {model!r}; known: {TD_ALL_MODELS}")
 
 
 def build_bridge_graph(
@@ -694,9 +706,17 @@ def _compute_speeds(
     intensity: str,
     combo_seed: int,
 ) -> tuple[list[list[float]], int]:
-    """One combination's per-edge speed profiles and trip count (0 for ``wave``)."""
+    """One combination's per-edge speed profiles and trip count (0 for ``wave``
+    and ``density``)."""
     if model == "wave":
         return wave_speeds(edges, vertex_ll, center, intensity, combo_seed), 0
+    if model == "density":
+        from mamut_routing_tools.td.density import DensityTablesError, density_speeds
+
+        try:
+            return density_speeds(edges, vertex_ll, intensity), 0
+        except (DensityTablesError, ImportError) as error:
+            raise TrafficModelError(f"density traffic model unavailable: {error}") from error
     return bpr_speeds(graph, edges, osm_path, intensity, combo_seed)
 
 
@@ -704,8 +724,8 @@ def _validate_combos(
     models: list[str] | tuple[str, ...], intensities: list[str] | tuple[str, ...]
 ) -> None:
     for model in models:
-        if model not in TD_MODELS:
-            raise TrafficModelError(f"unknown traffic model {model!r}; known: {TD_MODELS}")
+        if model not in TD_ALL_MODELS:
+            raise TrafficModelError(f"unknown traffic model {model!r}; known: {TD_ALL_MODELS}")
     for intensity in intensities:
         if intensity not in TD_INTENSITIES:
             raise TrafficModelError(f"unknown intensity {intensity!r}; known: {TD_INTENSITIES}")

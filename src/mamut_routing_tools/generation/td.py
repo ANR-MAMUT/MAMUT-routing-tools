@@ -89,7 +89,7 @@ from mamut_routing_tools.family.tw_synthesis import (
 )
 from mamut_routing_tools.generation.writers import slugify
 from mamut_routing_tools.staging import StagedTree
-from mamut_routing_tools.td.traffic import build_bridge
+from mamut_routing_tools.td.traffic import TD_ALL_MODELS, build_bridge
 
 GENERATOR_NAME = "mamut-routing-tools"
 
@@ -396,8 +396,8 @@ def _derive_td_from_vrptw(
     force: bool,
     verify: bool,
 ) -> dict[str, Any]:
-    if model not in TD_MODELS:
-        raise TDDerivationError(f"unknown traffic model {model!r}; known: {TD_MODELS}")
+    if model not in TD_ALL_MODELS:
+        raise TDDerivationError(f"unknown traffic model {model!r}; known: {TD_ALL_MODELS}")
     if intensity not in TD_INTENSITIES:
         raise TDDerivationError(f"unknown intensity {intensity!r}; known: {TD_INTENSITIES}")
 
