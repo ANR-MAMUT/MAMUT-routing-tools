@@ -18,8 +18,9 @@ Traffic models:
   transposed graph, which matches forward routing except on equal-cost
   shortest-path ties. (Ported separately; see :func:`bpr_speeds`.)
 - ``density`` (opt-in, :data:`TD_OPT_IN_MODELS`): per-edge rush-hour slowdown
-  from H3 population density and land cover, ported from the Woop / Melting
-  Point speed-factor engine; see :mod:`mamut_routing_tools.td.density`.
+  from H3 population density and land cover, computed by the ``urban-traffic``
+  package (the speed-factor engine shared with Woop / Melting Point; the
+  ``density`` extra); see :mod:`mamut_routing_tools.td.density`.
 
 :func:`build_bridge` assembles the bridge records in memory (the streamlined
 path a per-instance derivation uses); :func:`export_bridge` serializes the same
