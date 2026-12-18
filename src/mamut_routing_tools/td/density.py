@@ -97,7 +97,7 @@ DENSITY_TABLES: dict[str, ReferenceTable] = {
         sha256="e82aa03e361595301a739776dcf73b6ea594a1015b70b1d2f62922486247c1f8",
         size_bytes=3_276_524,
         attribution="Copernicus Corine Land Cover 2018 (100 m)",
-        license="Copernicus data policy (free, full and open; attribution required)",
+        license="CC-BY-4.0",
         url=f"{_ZENODO_FILES}/land_cover_h3.parquet?download=1",
     ),
 }
