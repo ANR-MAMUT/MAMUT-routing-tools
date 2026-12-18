@@ -110,6 +110,7 @@ exclude = [
     ".github",
     "MAMUT-routing-lib",
     "nix-dev",
+    "urban-traffic",
     "tests",
     "uv.lock",
 ]
