@@ -477,7 +477,7 @@ def generate_derive_vrptw_cmd(
 def generate_derive_td_cmd(
     folder: Annotated[Path, typer.Argument(help="Folder holding the generated instance files (meta + cvrptw + vrptw manifest).")],
     base: Annotated[str, typer.Argument(help="Instance base name (e.g. nantes_par-n9-k2).")],
-    model: Annotated[str, typer.Option("--model", help="Traffic model: bpr or wave.")] = "bpr",
+    model: Annotated[str, typer.Option("--model", help="Traffic model: bpr, wave, or density (opt-in; needs the 'density' extra and its reference tables).")] = "bpr",
     intensity: Annotated[str, typer.Option("--intensity", help="Traffic intensity: light, moderate, or heavy.")] = "moderate",
     all_combos: Annotated[bool, typer.Option("--all", "--all-combos", help="Derive all model x intensity combinations (6 twins each).")] = False,
     seed: Annotated[int, typer.Option("--seed")] = 42,
